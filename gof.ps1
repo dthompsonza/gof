@@ -17,7 +17,7 @@ $mappingDirectory = if ([string]::Equals($scriptDirectoryPath, $globalInstallPat
 else {
     $PSScriptRoot
 }
-$mappingFile = Join-Path -Path $mappingDirectory -ChildPath 'gof-mappings.txt'
+$mappingFile = Join-Path -Path $mappingDirectory -ChildPath 'gof.dat'
 
 function Get-Mappings {
     if (-not (Test-Path -LiteralPath $mappingFile -PathType Leaf)) {

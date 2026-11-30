@@ -84,6 +84,6 @@ globally without a prompt.
 ### 6. Show Mappings and Usage
 
 Run `.\gof.ps1` without a command to list your mappings and print a short usage
-hint. For a `here` installation, mappings are stored in `gof-mappings.txt`
+hint. For a `here` installation, mappings are stored in `gof.dat`
 alongside the script. For a global installation, each user's mappings are
 stored in their local application data.
