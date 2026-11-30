@@ -16,7 +16,7 @@ Save the current folder under a short name.
 
 #### Example
 
-From `C:\Projects\app`, run `gof.ps1 add app` to save that folder as `app`.
+From `C:\Projects\app`, run `.\gof.ps1 add app` to save that folder as `app`.
 
 ### 2. Go To a Mapped Folder
 
@@ -25,8 +25,8 @@ current drive as well as the folder.
 
 #### Example
 
-Run `gof.ps1 app` to return to `C:\Projects\app`, even if you are currently on
-another drive.
+Run `.\gof.ps1 app` to return to `C:\Projects\app`, even if you are currently
+on another drive.
 
 ### 3. List Mappings
 
@@ -34,7 +34,7 @@ Show all saved names and their folder paths.
 
 #### Example
 
-Run `gof.ps1 list` to see your mappings.
+Run `.\gof.ps1 list` to see your mappings.
 
 ### 4. Delete a Mapping
 
@@ -42,18 +42,44 @@ Remove a saved folder mapping.
 
 #### Example
 
-Run `gof.ps1 delete app` to remove the `app` mapping.
+Run `.\gof.ps1 delete app` to remove the `app` mapping.
 
 ### 5. Install
 
-Add the script's folder to your user PATH so you can run `gof` from any folder.
+Run `install` to choose between configuring the script at its current location
+or installing it globally. You can also pass `here` or `global` to choose
+without a prompt.
 
 #### Example
 
-Run `.\gof.ps1 install` from the script's folder. Then use commands such as
-`gof add app` and `gof app`.
+Run `.\gof.ps1 install` from the script's folder to be prompted. After
+installation, use commands such as `gof add app` and `gof app`.
+
+#### Configure Here
+
+Choose `here` to add the script's current folder to your user PATH, preserving
+the existing install behavior. If you move or delete the script later, the
+PATH entry may no longer work.
+
+##### Example
+
+Run `.\gof.ps1 install here` to configure the current location without a
+prompt.
+
+#### Install Globally
+
+Choose `global` to copy `gof.ps1` to `%ProgramData%\GotoFolder` and add that
+folder to the machine PATH so all users can run `gof`. This requires an
+elevated PowerShell session. Each user has their own folder mappings.
+
+##### Example
+
+Run `.\gof.ps1 install global` from an elevated PowerShell session to install
+globally without a prompt.
 
 ### 6. Show Mappings and Usage
 
-Run `gof.ps1` without a command to list your mappings and print a short usage
-hint. Folder mappings are stored in `gof-mappings.txt` alongside the script.
+Run `.\gof.ps1` without a command to list your mappings and print a short usage
+hint. For a `here` installation, mappings are stored in `gof-mappings.txt`
+alongside the script. For a global installation, each user's mappings are
+stored in their local application data.

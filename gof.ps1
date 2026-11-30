@@ -8,7 +8,16 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$mappingFile = Join-Path -Path $PSScriptRoot -ChildPath 'gof-mappings.txt'
+$globalInstallDirectory = Join-Path -Path $env:ProgramData -ChildPath 'GotoFolder'
+$globalInstallPath = [IO.Path]::GetFullPath($globalInstallDirectory).TrimEnd([char[]]@('\', '/'))
+$scriptDirectoryPath = [IO.Path]::GetFullPath($PSScriptRoot).TrimEnd([char[]]@('\', '/'))
+$mappingDirectory = if ([string]::Equals($scriptDirectoryPath, $globalInstallPath, [StringComparison]::OrdinalIgnoreCase)) {
+    Join-Path -Path $env:LOCALAPPDATA -ChildPath 'GotoFolder'
+}
+else {
+    $PSScriptRoot
+}
+$mappingFile = Join-Path -Path $mappingDirectory -ChildPath 'gof-mappings.txt'
 
 function Get-Mappings {
     if (-not (Test-Path -LiteralPath $mappingFile -PathType Leaf)) {
@@ -27,6 +36,10 @@ function Save-Mappings {
         }
 
         return
+    }
+
+    if (-not (Test-Path -LiteralPath $mappingDirectory -PathType Container)) {
+        New-Item -Path $mappingDirectory -ItemType Directory -Force | Out-Null
     }
 
     $Mappings | Export-Csv -LiteralPath $mappingFile -Delimiter "`t" -NoTypeInformation -Encoding utf8NoBOM
@@ -106,31 +119,91 @@ switch ($Action) {
         Show-Mappings
     }
     'install' {
-        $installDirectory = $PSScriptRoot
-        $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-        $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+        $installMode = $Name
+        if ([string]::IsNullOrWhiteSpace($installMode)) {
+            Write-Output 'Choose how to configure Goto Folder:'
+            Write-Output '  here   - Use this script location and add it to your user PATH.'
+            Write-Output '           This may cause problems if you move or delete the script.'
+            Write-Output '  global - Copy the script to a shared location and add it to the machine PATH.'
+            $installMode = Read-Host 'Install mode (here/global)'
+            if ([string]::IsNullOrWhiteSpace($installMode)) {
+                $installMode = 'here'
+            }
+        }
 
-        if (Test-PathContainsDirectory -PathValue "$userPath;$machinePath" -Directory $installDirectory) {
-            Write-Output ("{0} is already in your PATH configuration." -f $installDirectory)
+        if ($installMode -notin @('here', 'global')) {
+            throw "Unknown install mode '$installMode'. Use 'here' or 'global'."
+        }
+
+        if ($installMode -eq 'global') {
+            $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+            if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+                throw "Global installation requires an elevated PowerShell session. Run PowerShell as an administrator and retry 'gof install global'."
+            }
+
+            if (-not (Test-Path -LiteralPath $globalInstallDirectory -PathType Container)) {
+                New-Item -Path $globalInstallDirectory -ItemType Directory -Force | Out-Null
+            }
+
+            $destinationScript = Join-Path -Path $globalInstallDirectory -ChildPath 'gof.ps1'
+            if (-not [string]::Equals([IO.Path]::GetFullPath($PSCommandPath), [IO.Path]::GetFullPath($destinationScript), [StringComparison]::OrdinalIgnoreCase)) {
+                Copy-Item -LiteralPath $PSCommandPath -Destination $destinationScript -Force
+            }
+
+            $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+            if (-not (Test-PathContainsDirectory -PathValue $machinePath -Directory $globalInstallDirectory)) {
+                $updatedMachinePath = if ([string]::IsNullOrWhiteSpace($machinePath)) {
+                    $globalInstallDirectory
+                }
+                else {
+                    "$machinePath;$globalInstallDirectory"
+                }
+
+                [Environment]::SetEnvironmentVariable('Path', $updatedMachinePath, 'Machine')
+                Write-Output ("Added {0} to the machine PATH." -f $globalInstallDirectory)
+            }
+            else {
+                Write-Output ("{0} is already in the machine PATH." -f $globalInstallDirectory)
+            }
+
+            if (-not (Test-PathContainsDirectory -PathValue $env:Path -Directory $globalInstallDirectory)) {
+                $env:Path = if ([string]::IsNullOrWhiteSpace($env:Path)) {
+                    $globalInstallDirectory
+                }
+                else {
+                    "$env:Path;$globalInstallDirectory"
+                }
+            }
+
+            Write-Output ("Installed gof.ps1 to {0} for all users." -f $globalInstallDirectory)
         }
         else {
-            $updatedUserPath = if ([string]::IsNullOrWhiteSpace($userPath)) {
-                $installDirectory
+            $installDirectory = $PSScriptRoot
+            $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+            $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+
+            if (Test-PathContainsDirectory -PathValue "$userPath;$machinePath" -Directory $installDirectory) {
+                Write-Output ("{0} is already in your PATH configuration." -f $installDirectory)
             }
             else {
-                "$userPath;$installDirectory"
+                $updatedUserPath = if ([string]::IsNullOrWhiteSpace($userPath)) {
+                    $installDirectory
+                }
+                else {
+                    "$userPath;$installDirectory"
+                }
+
+                [Environment]::SetEnvironmentVariable('Path', $updatedUserPath, 'User')
+                Write-Output ("Added {0} to your user PATH." -f $installDirectory)
             }
 
-            [Environment]::SetEnvironmentVariable('Path', $updatedUserPath, 'User')
-            Write-Output ("Added {0} to your user PATH." -f $installDirectory)
-        }
-
-        if (-not (Test-PathContainsDirectory -PathValue $env:Path -Directory $installDirectory)) {
-            $env:Path = if ([string]::IsNullOrWhiteSpace($env:Path)) {
-                $installDirectory
-            }
-            else {
-                "$env:Path;$installDirectory"
+            if (-not (Test-PathContainsDirectory -PathValue $env:Path -Directory $installDirectory)) {
+                $env:Path = if ([string]::IsNullOrWhiteSpace($env:Path)) {
+                    $installDirectory
+                }
+                else {
+                    "$env:Path;$installDirectory"
+                }
             }
         }
     }
@@ -138,8 +211,10 @@ switch ($Action) {
         if ([string]::IsNullOrWhiteSpace($Action)) {
             Show-Mappings
             Write-Output ''
-            Write-Output 'Use ADD to map the current folder, DELETE to remove a mapping, or INSTALL to add gof.ps1 to your user PATH.'
-            Write-Output 'Examples: gof.ps1 add work  |  gof.ps1 work  |  gof.ps1 delete work  |  gof.ps1 install'
+            Write-Output 'Use ADD to map the current folder, DELETE to remove a mapping, or INSTALL [here|global] to configure gof.'
+            Write-Output 'Examples: gof.ps1 add work  |  gof.ps1 work  |  gof.ps1 delete work  |  gof.ps1 install [here|global]'
+            Write-Output 'INSTALL without an option prompts you to choose. HERE adds this location to your user PATH; moving or deleting the script may cause problems.'
+            Write-Output 'GLOBAL copies the script to ProgramData and adds it to the machine PATH; it requires an elevated PowerShell session.'
             break
         }
 
