@@ -58,8 +58,10 @@ installation, use commands such as `gof add app` and `gof app`.
 #### Configure Here
 
 Choose `here` to add the script's current folder to your user PATH, preserving
-the existing install behavior. If you move or delete the script later, the
-PATH entry may no longer work.
+the existing install behavior. It also removes that folder from the machine
+PATH if present. If you move or delete the script later, the user PATH entry
+may no longer work; the script itself is not removed. Removing a machine PATH
+entry may require an elevated PowerShell session.
 
 ##### Example
 
@@ -69,8 +71,10 @@ prompt.
 #### Install Globally
 
 Choose `global` to copy `gof.ps1` to `%ProgramData%\GotoFolder` and add that
-folder to the machine PATH so all users can run `gof`. This requires an
-elevated PowerShell session. Each user has their own folder mappings.
+folder to the machine PATH so all users can run `gof`. It removes the script's
+current folder from your user PATH, but leaves the original script in place.
+This requires an elevated PowerShell session. Each user has their own folder
+mappings.
 
 ##### Example
 

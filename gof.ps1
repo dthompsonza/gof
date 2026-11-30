@@ -64,6 +64,10 @@ function Test-PathContainsDirectory {
         [string] $Directory
     )
 
+    if ([string]::IsNullOrEmpty($PathValue)) {
+        return $false
+    }
+
     $normalizedDirectory = $Directory.TrimEnd([char[]]@('\', '/'))
     foreach ($entry in ($PathValue -split ';')) {
         if ([string]::IsNullOrWhiteSpace($entry)) {
@@ -77,6 +81,32 @@ function Test-PathContainsDirectory {
     }
 
     return $false
+}
+
+function Remove-PathDirectory {
+    param(
+        [string] $PathValue,
+        [string] $Directory
+    )
+
+    if ([string]::IsNullOrEmpty($PathValue)) {
+        return $PathValue
+    }
+
+    $normalizedDirectory = $Directory.TrimEnd([char[]]@('\', '/'))
+    $remainingEntries = foreach ($entry in $PathValue.Split([char[]]@(';'), [StringSplitOptions]::None)) {
+        if ([string]::IsNullOrWhiteSpace($entry)) {
+            $entry
+            continue
+        }
+
+        $normalizedEntry = [Environment]::ExpandEnvironmentVariables($entry.Trim().Trim('"')).TrimEnd([char[]]@('\', '/'))
+        if (-not [string]::Equals($normalizedEntry, $normalizedDirectory, [StringComparison]::OrdinalIgnoreCase)) {
+            $entry
+        }
+    }
+
+    return ($remainingEntries -join ';')
 }
 
 switch ($Action) {
@@ -150,6 +180,14 @@ switch ($Action) {
                 Copy-Item -LiteralPath $PSCommandPath -Destination $destinationScript -Force
             }
 
+            $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+            $updatedUserPath = Remove-PathDirectory -PathValue $userPath -Directory $PSScriptRoot
+            if (-not ([string]::IsNullOrEmpty($userPath) -and [string]::IsNullOrEmpty($updatedUserPath)) -and
+                -not [string]::Equals($userPath, $updatedUserPath, [StringComparison]::Ordinal)) {
+                [Environment]::SetEnvironmentVariable('Path', $updatedUserPath, 'User')
+                Write-Output ("Removed {0} from your user PATH." -f $PSScriptRoot)
+            }
+
             $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
             if (-not (Test-PathContainsDirectory -PathValue $machinePath -Directory $globalInstallDirectory)) {
                 $updatedMachinePath = if ([string]::IsNullOrWhiteSpace($machinePath)) {
@@ -166,6 +204,7 @@ switch ($Action) {
                 Write-Output ("{0} is already in the machine PATH." -f $globalInstallDirectory)
             }
 
+            $env:Path = Remove-PathDirectory -PathValue $env:Path -Directory $PSScriptRoot
             if (-not (Test-PathContainsDirectory -PathValue $env:Path -Directory $globalInstallDirectory)) {
                 $env:Path = if ([string]::IsNullOrWhiteSpace($env:Path)) {
                     $globalInstallDirectory
@@ -182,10 +221,14 @@ switch ($Action) {
             $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
             $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
 
-            if (Test-PathContainsDirectory -PathValue "$userPath;$machinePath" -Directory $installDirectory) {
-                Write-Output ("{0} is already in your PATH configuration." -f $installDirectory)
+            $updatedMachinePath = Remove-PathDirectory -PathValue $machinePath -Directory $installDirectory
+            if (-not ([string]::IsNullOrEmpty($machinePath) -and [string]::IsNullOrEmpty($updatedMachinePath)) -and
+                -not [string]::Equals($machinePath, $updatedMachinePath, [StringComparison]::Ordinal)) {
+                [Environment]::SetEnvironmentVariable('Path', $updatedMachinePath, 'Machine')
+                Write-Output ("Removed {0} from the machine PATH." -f $installDirectory)
             }
-            else {
+
+            if (-not (Test-PathContainsDirectory -PathValue $userPath -Directory $installDirectory)) {
                 $updatedUserPath = if ([string]::IsNullOrWhiteSpace($userPath)) {
                     $installDirectory
                 }
@@ -195,6 +238,9 @@ switch ($Action) {
 
                 [Environment]::SetEnvironmentVariable('Path', $updatedUserPath, 'User')
                 Write-Output ("Added {0} to your user PATH." -f $installDirectory)
+            }
+            else {
+                Write-Output ("{0} is already in your user PATH." -f $installDirectory)
             }
 
             if (-not (Test-PathContainsDirectory -PathValue $env:Path -Directory $installDirectory)) {
@@ -213,8 +259,8 @@ switch ($Action) {
             Write-Output ''
             Write-Output 'Use ADD to map the current folder, DELETE to remove a mapping, or INSTALL [here|global] to configure gof.'
             Write-Output 'Examples: gof.ps1 add work  |  gof.ps1 work  |  gof.ps1 delete work  |  gof.ps1 install [here|global]'
-            Write-Output 'INSTALL without an option prompts you to choose. HERE adds this location to your user PATH; moving or deleting the script may cause problems.'
-            Write-Output 'GLOBAL copies the script to ProgramData and adds it to the machine PATH; it requires an elevated PowerShell session.'
+            Write-Output 'INSTALL without an option prompts you to choose. HERE adds this location to your user PATH and removes it from the machine PATH; moving or deleting the script may cause problems.'
+            Write-Output 'GLOBAL copies the script to ProgramData, adds it to the machine PATH, and removes its current location from your user PATH; it requires elevation.'
             break
         }
 
