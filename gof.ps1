@@ -148,6 +148,46 @@ switch ($Action) {
     'list' {
         Show-Mappings
     }
+    'uninstall' {
+        $isGlobalInstall = [string]::Equals($scriptDirectoryPath, $globalInstallPath, [StringComparison]::OrdinalIgnoreCase)
+        if ($isGlobalInstall) {
+            $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+            if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+                throw "Uninstalling a global installation requires an elevated PowerShell session. Run PowerShell as an administrator and retry 'gof uninstall'."
+            }
+        }
+
+        $directoriesToRemove = @($scriptDirectoryPath, $globalInstallPath) | Select-Object -Unique
+
+        foreach ($scope in @('Machine', 'User')) {
+            $pathValue = [Environment]::GetEnvironmentVariable('Path', $scope)
+            $updatedPath = $pathValue
+            foreach ($directory in $directoriesToRemove) {
+                $updatedPath = Remove-PathDirectory -PathValue $updatedPath -Directory $directory
+            }
+
+            if (-not ([string]::IsNullOrEmpty($pathValue) -and [string]::IsNullOrEmpty($updatedPath)) -and
+                -not [string]::Equals($pathValue, $updatedPath, [StringComparison]::Ordinal)) {
+                [Environment]::SetEnvironmentVariable('Path', $updatedPath, $scope)
+                Write-Output ("Removed gof PATH entries from the {0} PATH." -f $scope.ToLowerInvariant())
+            }
+        }
+
+        foreach ($directory in $directoriesToRemove) {
+            $env:Path = Remove-PathDirectory -PathValue $env:Path -Directory $directory
+        }
+
+        if ($isGlobalInstall) {
+            $installedScript = Join-Path -Path $globalInstallDirectory -ChildPath 'gof.ps1'
+            if (Test-Path -LiteralPath $installedScript -PathType Leaf) {
+                Remove-Item -LiteralPath $installedScript
+                Write-Output ("Deleted global installation at {0}." -f $installedScript)
+            }
+        }
+        else {
+            Write-Output 'Removed gof PATH entries. The script file was left in place.'
+        }
+    }
     'install' {
         $installMode = $Name
         if ([string]::IsNullOrWhiteSpace($installMode)) {
@@ -257,8 +297,8 @@ switch ($Action) {
         if ([string]::IsNullOrWhiteSpace($Action)) {
             Show-Mappings
             Write-Output ''
-            Write-Output 'Use ADD to map the current folder, DELETE to remove a mapping, or INSTALL [here|global] to configure gof.'
-            Write-Output 'Examples: gof.ps1 add work  |  gof.ps1 work  |  gof.ps1 delete work  |  gof.ps1 install [here|global]'
+            Write-Output 'Use ADD to map the current folder, DELETE to remove a mapping, INSTALL [here|global] to configure gof, or UNINSTALL to remove it.'
+            Write-Output 'Examples: gof.ps1 add work  |  gof.ps1 work  |  gof.ps1 delete work  |  gof.ps1 install [here|global]  |  gof.ps1 uninstall'
             Write-Output 'INSTALL without an option prompts you to choose. HERE adds this location to your user PATH and removes it from the machine PATH; moving or deleting the script may cause problems.'
             Write-Output 'GLOBAL copies the script to ProgramData, adds it to the machine PATH, and removes its current location from your user PATH; it requires elevation.'
             break
