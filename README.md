@@ -12,7 +12,9 @@ After installing, you can invoke it as `gof` from any folder—for example,
 
 In Powershell, run....
 
-> $d = Join-Path $env:TEMP ([guid]::NewGuid()); New-Item -ItemType Directory -Path $d -ErrorAction Stop | Out-Null; try { Invoke-WebRequest 'https://raw.githubusercontent.com/dthompsonza/gof/main/gof.ps1' -OutFile "$d\gof.ps1" -ErrorAction Stop; & "$d\gof.ps1" install global } finally { Remove-Item -LiteralPath $d -Recurse -Force }
+```
+$d = Join-Path $env:TEMP ([guid]::NewGuid()); New-Item -ItemType Directory -Path $d -ErrorAction Stop | Out-Null; try { Invoke-WebRequest 'https://raw.githubusercontent.com/dthompsonza/gof/main/gof.ps1' -OutFile "$d\gof.ps1" -ErrorAction Stop; & "$d\gof.ps1" install global } finally { Remove-Item -LiteralPath $d -Recurse -Force }
+```
 
 ## Commands
 
