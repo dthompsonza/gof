@@ -87,3 +87,21 @@ Run `.\gof.ps1` without a command to list your mappings and print a short usage
 hint. For a `here` installation, mappings are stored in `gof.dat`
 alongside the script. For a global installation, each user's mappings are
 stored in their local application data.
+
+### 7. Versioning
+
+The version is stored in `VERSION` as `MAJOR.MINOR.REVISION`. To enable
+automatic version bumps for local commits, configure the repository hook once:
+
+```powershell
+git config core.hooksPath .githooks
+```
+
+Each commit increments `REVISION` by default. Include `-minor` in the commit
+message to increment `MINOR` and reset `REVISION` to zero, or `-major` to
+increment `MAJOR` and reset both other parts to zero. A message containing
+both flags is rejected. The hook stages the updated `VERSION` file after the
+commit has been prepared, so the bump is staged for your next
+commit; the working copy reports the new version immediately, while `HEAD`
+will be one bump behind until that next commit. Git's `--no-verify` option
+bypasses commit hooks.

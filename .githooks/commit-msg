@@ -1,0 +1,46 @@
+#!/bin/sh
+set -eu
+
+repo_root=$(git rev-parse --show-toplevel)
+cd "$repo_root"
+
+message_file=$1
+has_major=0
+has_minor=0
+
+if grep -Eq '(^|[^[:alnum:]_-])-major([^[:alnum:]_-]|$)' "$message_file"; then
+    has_major=1
+fi
+
+if grep -Eq '(^|[^[:alnum:]_-])-minor([^[:alnum:]_-]|$)' "$message_file"; then
+    has_minor=1
+fi
+
+if [ "$has_major" -eq 1 ] && [ "$has_minor" -eq 1 ]; then
+    printf '%s\n' 'WARNING: commit message cannot contain both -major and -minor; commit stopped.' >&2
+    exit 1
+fi
+
+version=$(cat VERSION)
+if ! printf '%s\n' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
+    printf 'WARNING: invalid VERSION value: %s\n' "$version" >&2
+    exit 1
+fi
+
+IFS=. read -r major minor revision <<EOF
+$version
+EOF
+
+if [ "$has_major" -eq 1 ]; then
+    major=$((major + 1))
+    minor=0
+    revision=0
+elif [ "$has_minor" -eq 1 ]; then
+    minor=$((minor + 1))
+    revision=0
+else
+    revision=$((revision + 1))
+fi
+
+printf '%s.%s.%s\n' "$major" "$minor" "$revision" > VERSION
+git add -- VERSION
